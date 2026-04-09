@@ -1,0 +1,1149 @@
+<script>
+// ══════════════════════════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════════════════════════
+const STATE = {
+  user: null, uid: null, profile: {},
+  moods: [], chatHistory: [],
+  peerRoom: null, peerName: null, peerUid: null,
+  peerUnsub: null, chatUnsub: null,
+  blockedUsers: [],
+  cfg: {},
+  db: null, auth: null, storage: null, fbApp: null,
+  demoMode: false,
+};
+
+// ══════════════════════════════════════════════════════════════════════════════
+// CONFIG / INIT
+// ══════════════════════════════════════════════════════════════════════════════
+function loadConfig() {
+  try { STATE.cfg = JSON.parse(localStorage.getItem('rwh_cfg') || '{}'); } catch(e) { STATE.cfg = {}; }
+  // Hardcoded Firebase config
+  STATE.cfg.firebase = {
+    apiKey: "AIzaSyCWOMB7TflDO346F0jVxf4cVQDoLTwcD4A",
+    authDomain: "itc404web-aa1df.firebaseapp.com",
+    projectId: "itc404web-aa1df",
+    storageBucket: "itc404web-aa1df.firebasestorage.app",
+    messagingSenderId: "1094877771048",
+    appId: "1:1094877771048:web:c5ff3a4bbeb25c910e4c1d",
+    measurementId: "G-J1WGM9M2VG"
+  };
+}
+
+function saveConfig() {
+  const openai = document.getElementById('cfg-openai').value.trim();
+  const gmaps  = document.getElementById('cfg-gmaps').value.trim();
+  const fbRaw  = document.getElementById('cfg-firebase').value.trim();
+  let fb = {};
+  if (fbRaw) {
+    try { fb = JSON.parse(fbRaw); }
+    catch(e) { document.getElementById('cfg-firebase-err').textContent = 'Invalid JSON'; return; }
+  }
+  STATE.cfg = { openai, gmaps, firebase: fb };
+  localStorage.setItem('rwh_cfg', JSON.stringify(STATE.cfg));
+  document.getElementById('cfg-firebase-err').textContent = '';
+  document.getElementById('config-modal').classList.add('hidden');
+  initFirebase();
+}
+
+function skipConfig() {
+  STATE.demoMode = true;
+  document.getElementById('config-modal').classList.add('hidden');
+  showAuthPage();
+}
+
+function openConfig() {
+  const m = document.getElementById('config-modal');
+  m.classList.remove('hidden');
+  if (STATE.cfg.openai) document.getElementById('cfg-openai').value = STATE.cfg.openai;
+  if (STATE.cfg.gmaps)  document.getElementById('cfg-gmaps').value  = STATE.cfg.gmaps;
+  if (STATE.cfg.firebase && Object.keys(STATE.cfg.firebase).length)
+    document.getElementById('cfg-firebase').value = JSON.stringify(STATE.cfg.firebase, null, 2);
+}
+
+function initFirebase() {
+  const fb = STATE.cfg.firebase;
+  if (!fb || !fb.apiKey) return;
+  try {
+    if (firebase.apps.length) firebase.app();
+    else firebase.initializeApp(fb);
+    STATE.db      = firebase.firestore();
+    STATE.auth    = firebase.auth();
+    STATE.storage = firebase.storage();
+    STATE.auth.onAuthStateChanged(user => {
+      if (user) {
+        STATE.uid = user.uid;
+        STATE.user = user;
+        loadProfileAndEnter();
+      } else {
+        showAuthPage();
+      }
+    });
+  } catch(e) {
+    console.error('Firebase init error:', e);
+    showAuthPage();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  loadConfig();
+  injectPWA();
+  buildPTSDQuestions();
+  buildGrounding();
+  updateCities();
+  loadDarkMode();
+
+  initFirebase();
+});
+
+function injectPWA() {
+  const manifest = {
+    name: 'Refugee Wellbeing Hub', short_name: 'WellbeingHub',
+    start_url: '/', display: 'standalone',
+    background_color: '#E0F2FE', theme_color: '#A7F3D0',
+    icons: [{ src: 'https://img.icons8.com/fluency/192/dove.png', sizes: '192x192', type: 'image/png' }]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+  document.getElementById('pwa-manifest').href = URL.createObjectURL(blob);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// AUTH
+// ══════════════════════════════════════════════════════════════════════════════
+function showAuthPage() {
+  document.getElementById('auth-page').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+
+function showApp() {
+  document.getElementById('auth-page').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+}
+
+function showAuthTab(tab) {
+  document.getElementById('auth-login').style.display    = tab==='login' ? 'block' : 'none';
+  document.getElementById('auth-register').style.display = tab==='register' ? 'block' : 'none';
+  document.querySelectorAll('.auth-tab').forEach((t,i) => {
+    t.classList.toggle('active', (i===0 && tab==='login') || (i===1 && tab==='register'));
+  });
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pwd   = document.getElementById('login-pwd').value;
+  const errEl = document.getElementById('login-err');
+  errEl.textContent = '';
+  if (!email || !pwd) { errEl.textContent = 'Email and password required.'; return; }
+  document.getElementById('login-loading').style.display = 'flex';
+  try {
+    if (STATE.demoMode || !STATE.auth) { enterDemoMode(); return; }
+    const cred = await STATE.auth.signInWithEmailAndPassword(email, pwd);
+    STATE.uid  = cred.user.uid;
+    STATE.user = cred.user;
+    await loadProfileAndEnter();
+  } catch(e) {
+    errEl.textContent = e.message || 'Login failed.';
+  } finally {
+    document.getElementById('login-loading').style.display = 'none';
+  }
+}
+
+async function doRegister() {
+  const name   = document.getElementById('reg-name').value.trim();
+  const age    = parseInt(document.getElementById('reg-age').value);
+  const origin = document.getElementById('reg-origin').value.trim();
+  const target = document.getElementById('reg-target').value.trim();
+  const city   = document.getElementById('reg-city').value.trim();
+  const gender = document.getElementById('reg-gender').value;
+  const email  = document.getElementById('reg-email').value.trim();
+  const pwd    = document.getElementById('reg-pwd').value;
+  const picFile = document.getElementById('reg-pic').files[0];
+  const errEl   = document.getElementById('reg-err');
+  errEl.textContent = '';
+  if (age < 13) { errEl.textContent = 'You must be at least 13 years old.'; return; }
+  if (!email || !pwd) { errEl.textContent = 'Email and password required.'; return; }
+  if (pwd.length < 6) { errEl.textContent = 'Password must be at least 6 characters.'; return; }
+  document.getElementById('reg-loading').style.display = 'flex';
+  try {
+    if (STATE.demoMode || !STATE.auth) { enterDemoMode(name, age, origin, target, city, gender); return; }
+    const cred = await STATE.auth.createUserWithEmailAndPassword(email, pwd);
+    STATE.uid  = cred.user.uid;
+    STATE.user = cred.user;
+    let picUrl = '';
+    if (picFile) picUrl = await uploadProfilePic(picFile);
+    const profile = { name, age, origin_country: origin, target_country: target,
+      city, gender, email, pic_url: picUrl,
+      created_at: new Date().toISOString(), online: true };
+    await STATE.db.collection('users').doc(STATE.uid).set(profile);
+    STATE.profile = profile;
+    enterApp();
+  } catch(e) {
+    errEl.textContent = e.message || 'Registration failed.';
+  } finally {
+    document.getElementById('reg-loading').style.display = 'none';
+  }
+}
+
+async function doLogout() {
+  if (STATE.peerUnsub) STATE.peerUnsub();
+  if (STATE.chatUnsub) STATE.chatUnsub();
+  if (STATE.auth) await STATE.auth.signOut();
+  STATE.user = null; STATE.uid = null; STATE.profile = {};
+  STATE.moods = []; STATE.chatHistory = []; STATE.peerRoom = null;
+  showAuthPage();
+}
+
+// Demo mode for no-Firebase usage
+function enterDemoMode(name='Demo User', age=25, origin='Syria', target='Germany', city='Cairo', gender='Other') {
+  STATE.demoMode = true;
+  STATE.uid = 'demo-' + Date.now();
+  STATE.profile = { name, age, origin_country: origin, target_country: target,
+    city, gender, email: 'demo@demo.com', pic_url: '', online: true };
+  const stored = localStorage.getItem('rwh_moods_demo');
+  STATE.moods = stored ? JSON.parse(stored) : [];
+  const sh = localStorage.getItem('rwh_saha_demo');
+  STATE.chatHistory = sh ? JSON.parse(sh) : [];
+  enterApp();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PROFILE
+// ══════════════════════════════════════════════════════════════════════════════
+async function loadProfileAndEnter() {
+  if (STATE.db) {
+    const doc = await STATE.db.collection('users').doc(STATE.uid).get();
+    STATE.profile = doc.exists ? doc.data() : {};
+    const md = await STATE.db.collection('moods').doc(STATE.uid).collection('logs')
+      .orderBy('ts', 'desc').limit(30).get();
+    STATE.moods = md.docs.map(d => d.data()).filter(d => d.date);
+    const sh = await STATE.db.collection('chat_history').doc(STATE.uid).get();
+    STATE.chatHistory = sh.exists ? (sh.data().history || []) : [];
+    const bl = await STATE.db.collection('blocks').doc(STATE.uid).get();
+    STATE.blockedUsers = bl.exists ? (bl.data().blocked || []) : [];
+  }
+  enterApp();
+}
+
+function enterApp() {
+  showApp();
+  updateSidebar();
+  populateProfileForm();
+  renderHomeDashboard();
+  renderMoodChart();
+  renderSahaHistory();
+  loadPeers();
+  document.getElementById('login-loading').style.display = 'none';
+  document.getElementById('reg-loading').style.display = 'none';
+}
+
+function updateSidebar() {
+  const p = STATE.profile;
+  document.getElementById('sb-name').textContent = p.name || 'Friend';
+  document.getElementById('sb-sub').textContent = [p.city, p.target_country].filter(Boolean).join(' · ') || 'Welcome';
+  renderAvatar('sb-avatar-wrap', p);
+}
+
+function renderAvatar(elId, p) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (p && p.pic_url) {
+    el.innerHTML = `<img src="${p.pic_url}" alt="avatar">`;
+  } else {
+    const initials = (p && p.name) ? p.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase() : '?';
+    el.textContent = initials;
+  }
+}
+
+function populateProfileForm() {
+  const p = STATE.profile;
+  setVal('p-name', p.name||''); setVal('p-age', p.age||25);
+  setVal('p-origin', p.origin_country||''); setVal('p-target', p.target_country||'');
+  setVal('p-city', p.city||'');
+  const gSel = document.getElementById('p-gender');
+  if (gSel && p.gender) gSel.value = p.gender;
+  document.getElementById('profile-name-display').textContent = p.name || 'Friend';
+  document.getElementById('profile-city-display').textContent = [p.city, p.target_country].filter(Boolean).join(' → ');
+  renderAvatar('profile-avatar', p);
+}
+
+async function saveProfile() {
+  const picFile = document.getElementById('p-pic').files[0];
+  let picUrl = STATE.profile.pic_url || '';
+  if (picFile) picUrl = await uploadProfilePic(picFile);
+  const updated = {
+    ...STATE.profile,
+    name: getVal('p-name'), age: parseInt(getVal('p-age'))||25,
+    origin_country: getVal('p-origin'), target_country: getVal('p-target'),
+    city: getVal('p-city'), gender: getVal('p-gender'),
+    pic_url: picUrl,
+  };
+  STATE.profile = updated;
+  if (STATE.db) await STATE.db.collection('users').doc(STATE.uid).set(updated, { merge: true });
+  else if (STATE.demoMode) localStorage.setItem('rwh_profile_demo', JSON.stringify(updated));
+  const msg = document.getElementById('profile-msg');
+  msg.textContent = '✅ Profile saved!';
+  msg.style.display = 'block';
+  setTimeout(() => { msg.style.display = 'none'; }, 2500);
+  updateSidebar();
+  populateProfileForm();
+}
+
+async function uploadProfilePic(file) {
+  if (!STATE.storage) return '';
+  try {
+    const ref = STATE.storage.ref(`avatars/${STATE.uid}`);
+    await ref.put(file);
+    return await ref.getDownloadURL();
+  } catch(e) { return ''; }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// HOME DASHBOARD
+// ══════════════════════════════════════════════════════════════════════════════
+function renderHomeDashboard() {
+  const m = STATE.moods;
+  document.getElementById('m-logs').textContent = m.length;
+  if (m.length) {
+    const avgAnx  = (m.reduce((s,x)=>s+(x.anxiety||5),0)/m.length).toFixed(1);
+    const avgSlp  = (m.reduce((s,x)=>s+(x.sleep||5),0)/m.length).toFixed(1);
+    document.getElementById('m-anx').textContent   = avgAnx+'/10';
+    document.getElementById('m-sleep').textContent = avgSlp+'/10';
+  }
+  // streak
+  const dates = [...new Set(m.map(x=>x.date))].sort().reverse();
+  let streak = 0;
+  let cur = new Date(); cur.setHours(0,0,0,0);
+  for (const d of dates) {
+    const md = new Date(d);
+    const diff = Math.round((cur - md)/(1000*60*60*24));
+    if (diff <= 1) { streak++; cur = md; } else break;
+  }
+  document.getElementById('m-streak').textContent = streak;
+  document.getElementById('home-sub').textContent = `Welcome back, ${STATE.profile.name||'Friend'} 🕊️`;
+
+  // Chart
+  const sorted = [...m].sort((a,b) => a.date > b.date ? 1 : -1).slice(-14);
+  const homeChartEl = document.getElementById('home-chart');
+  const emptyEl = document.getElementById('home-chart-empty');
+  if (!sorted.length) { homeChartEl.style.display='none'; emptyEl.style.display='block'; return; }
+  homeChartEl.style.display='block'; emptyEl.style.display='none';
+  renderLineChart('home-chart', sorted.map(x=>x.date), [
+    { label: 'Anxiety', data: sorted.map(x=>x.anxiety||5), color: '#F87171' },
+    { label: 'Sleep Quality', data: sorted.map(x=>x.sleep||5), color: '#60A5FA' },
+  ]);
+}
+
+let chartInstances = {};
+function renderLineChart(id, labels, datasets) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  if (chartInstances[id]) { chartInstances[id].destroy(); }
+  chartInstances[id] = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: datasets.map(d => ({
+        label: d.label, data: d.data, borderColor: d.color,
+        backgroundColor: d.color+'22', tension: 0.35, fill: true,
+        pointRadius: 3, pointHoverRadius: 5,
+      }))
+    },
+    options: {
+      responsive: true, plugins: { legend: { position: 'top' } },
+      scales: {
+        y: { min: 0, max: 10, grid: { color: 'rgba(148,163,184,.15)' }, ticks: { color: '#94A3B8' } },
+        x: { grid: { color: 'rgba(148,163,184,.1)' }, ticks: { color: '#94A3B8', maxTicksLimit: 8 } }
+      }
+    }
+  });
+}
+
+function exportMoodCSV() {
+  if (!STATE.moods.length) { alert('No mood data to export.'); return; }
+  const rows = ['date,anxiety,sleep,note', ...STATE.moods.map(m=>`${m.date},${m.anxiety||''},${m.sleep||''},"${(m.note||'').replace(/"/g,'""')}"`)];
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mood_logs.csv';
+  a.click();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MOOD TRACKER
+// ══════════════════════════════════════════════════════════════════════════════
+async function logMood() {
+  const anx   = parseInt(document.getElementById('mood-anx').value);
+  const sleep = parseInt(document.getElementById('mood-sleep').value);
+  const note  = document.getElementById('mood-note').value.trim();
+  const today = new Date().toISOString().split('T')[0];
+  const entry = { date: today, anxiety: anx, sleep, note, ts: new Date() };
+  if (STATE.db) {
+    await STATE.db.collection('moods').doc(STATE.uid).collection('logs').add(entry);
+    const md = await STATE.db.collection('moods').doc(STATE.uid).collection('logs')
+      .orderBy('ts','desc').limit(30).get();
+    STATE.moods = md.docs.map(d=>d.data()).filter(d=>d.date);
+  } else {
+    STATE.moods.unshift(entry);
+    if (STATE.demoMode) localStorage.setItem('rwh_moods_demo', JSON.stringify(STATE.moods.slice(0,60)));
+  }
+  const msg = document.getElementById('mood-msg');
+  msg.textContent = '✅ Mood logged for ' + today;
+  msg.style.display = 'block';
+  setTimeout(()=>{ msg.style.display='none'; }, 2500);
+  renderMoodChart();
+  renderHomeDashboard();
+}
+
+function renderMoodChart() {
+  const sorted = [...STATE.moods].sort((a,b)=>a.date>b.date?1:-1).slice(-14);
+  const emptyEl = document.getElementById('mood-empty');
+  const canvas  = document.getElementById('mood-chart');
+  if (!sorted.length) { if(canvas)canvas.style.display='none'; if(emptyEl)emptyEl.style.display='block'; return; }
+  if(canvas)canvas.style.display='block'; if(emptyEl)emptyEl.style.display='none';
+  renderLineChart('mood-chart', sorted.map(x=>x.date), [
+    { label:'Anxiety', data:sorted.map(x=>x.anxiety||5), color:'#F87171' },
+    { label:'Sleep', data:sorted.map(x=>x.sleep||5), color:'#60A5FA' },
+  ]);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PTSD CHECK-IN
+// ══════════════════════════════════════════════════════════════════════════════
+const PCL5 = [
+  'Repeated, disturbing memories or thoughts about a stressful experience?',
+  'Feeling very upset when reminded of a stressful experience?',
+  'Avoiding thoughts or feelings related to a stressful experience?',
+  'Feeling emotionally numb or unable to feel positive emotions?',
+  'Trouble sleeping or feeling jumpy / easily startled?',
+];
+function buildPTSDQuestions() {
+  const container = document.getElementById('ptsd-questions');
+  if (!container) return;
+  PCL5.forEach((q, i) => {
+    const labels = ['Not at all', 'A little', 'Moderately', 'Quite a bit', 'Extremely'];
+    container.innerHTML += `<div class="quiz-q">
+      <div class="qlabel">${i+1}. ${q}</div>
+      <div class="quiz-scale">
+        ${labels.map((l,v)=>`<label><input type="radio" name="pcl${i}" value="${v}"><span>${v} - ${l}</span></label>`).join('')}
+      </div>
+    </div>`;
+  });
+}
+
+function scorePTSD() {
+  let total = 0;
+  for (let i=0; i<5; i++) {
+    const sel = document.querySelector(`input[name="pcl${i}"]:checked`);
+    if (!sel) { alert('Please answer all 5 questions.'); return; }
+    total += parseInt(sel.value);
+  }
+  let level, badge, advice;
+  if (total <= 5) { level='Minimal'; badge='badge-green'; advice='Keep practising self-care. You\'re doing well. 💚'; }
+  else if (total <= 10) { level='Mild'; badge='badge-green'; advice='Consider talking to a counsellor or trusted person. 🟡'; }
+  else if (total <= 15) { level='Moderate'; badge='badge-warn'; advice='We encourage you to reach out to a professional support service. 🟠'; }
+  else { level='Significant'; badge='badge-err'; advice='Please contact a mental health professional or hotline now. Call <strong>08008880700</strong> 🔴'; }
+
+  const res = document.getElementById('ptsd-result');
+  res.style.display = 'block';
+  res.innerHTML = `<div class="card-sm" style="margin-top:1rem">
+    <div style="font-size:1.1rem;font-weight:700;margin-bottom:.5rem">Score: ${total}/20 — <span class="badge ${badge}">${level}</span></div>
+    <div style="font-size:.93rem;line-height:1.6">${advice}</div>
+    <div class="disclaimer" style="margin-top:.6rem">⚠️ This is not a clinical diagnosis. Please seek professional support if needed.</div>
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// SAHA AI CHAT
+// ══════════════════════════════════════════════════════════════════════════════
+const SAHA_SYSTEM = `You are Saha (صحة), a warm, culturally-sensitive AI companion for refugees and displaced people.
+Speak in the user's language. NEVER patronise. NEVER give medical diagnoses.
+Validate emotions deeply. Gently encourage professional help when needed.
+You understand PTSD, grief, displacement trauma, cultural shock.
+Use short, caring responses. Ask one thoughtful question at a time.
+Always end with: ⚠️ I'm not a therapist. For crisis help, call your local hotline.`;
+
+function renderSahaHistory() {
+  const container = document.getElementById('saha-messages');
+  if (!container) return;
+  container.innerHTML = '';
+  if (!STATE.chatHistory.length) {
+    container.innerHTML = `<div style="text-align:center;color:var(--text3);padding:2rem;font-size:.9rem">
+      👋 Hi, I'm Saha. I'm here to listen. How are you feeling today?</div>`;
+    return;
+  }
+  STATE.chatHistory.slice(-20).forEach(m => {
+    appendSahaMsg(m.role, m.content, false);
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+function appendSahaMsg(role, content, scroll=true) {
+  const container = document.getElementById('saha-messages');
+  if (!container) return;
+  const isBot = role === 'assistant';
+  const div = document.createElement('div');
+  div.className = `saha-msg ${isBot ? '' : 'user'}`;
+  div.innerHTML = `
+    ${isBot ? `<div class="saha-icon">🕊️</div>` : ''}
+    <div class="saha-bubble ${isBot ? 'bot' : 'user'}">${escapeHtml(content).replace(/\n/g,'<br>')}</div>
+    ${!isBot ? `<div class="saha-icon" style="background:var(--btn)">👤</div>` : ''}
+  `;
+  container.appendChild(div);
+  if (scroll) container.scrollTop = container.scrollHeight;
+}
+
+async function sendSaha() {
+  const input = document.getElementById('saha-input');
+  const text  = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  // Remove placeholder
+  const container = document.getElementById('saha-messages');
+  const ph = container.querySelector('div[style*="padding:2rem"]');
+  if (ph) ph.remove();
+
+  STATE.chatHistory.push({ role: 'user', content: text });
+  appendSahaMsg('user', text);
+
+  // Loading indicator
+  const loadDiv = document.createElement('div');
+  loadDiv.className = 'saha-msg';
+  loadDiv.id = 'saha-loading-msg';
+  loadDiv.innerHTML = `<div class="saha-icon">🕊️</div><div class="saha-bubble bot"><div class="spinner"></div></div>`;
+  container.appendChild(loadDiv);
+  container.scrollTop = container.scrollHeight;
+
+  const reply = await callSaha();
+  document.getElementById('saha-loading-msg')?.remove();
+  STATE.chatHistory.push({ role: 'assistant', content: reply });
+  appendSahaMsg('assistant', reply);
+  saveSahaHistory();
+}
+
+async function callSaha() {
+  const key = STATE.cfg.openai;
+  if (!key) return '🤗 Saha is in demo mode — please add your OpenAI API key in ⚙️ Settings to enable AI responses.';
+  try {
+    const msgs = [{ role:'system', content: SAHA_SYSTEM }];
+    STATE.chatHistory.slice(-12).forEach(m => msgs.push({ role: m.role, content: m.content }));
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json', 'Authorization':`Bearer ${key}` },
+      body: JSON.stringify({ model:'gpt-4o-mini', messages: msgs, max_tokens:400, temperature:.75 })
+    });
+    const data = await res.json();
+    if (data.error) return `⚠️ ${data.error.message}`;
+    return data.choices[0].message.content;
+  } catch(e) { return `⚠️ Network error: ${e.message}`; }
+}
+
+async function saveSahaHistory() {
+  if (STATE.db) {
+    await STATE.db.collection('chat_history').doc(STATE.uid).set({ history: STATE.chatHistory.slice(-40) });
+  } else if (STATE.demoMode) {
+    localStorage.setItem('rwh_saha_demo', JSON.stringify(STATE.chatHistory.slice(-40)));
+  }
+}
+
+function clearSaha() {
+  STATE.chatHistory = [];
+  saveSahaHistory();
+  renderSahaHistory();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// COPING TOOLS
+// ══════════════════════════════════════════════════════════════════════════════
+function showBreathing(btn) {
+  setCopingTool(btn, 'tool-breathing');
+}
+function showGrounding(btn) {
+  setCopingTool(btn, 'tool-grounding');
+}
+function showCBT(btn) {
+  setCopingTool(btn, 'tool-cbt');
+}
+function setCopingTool(btn, id) {
+  document.querySelectorAll('#coping-coping .coping-tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  ['tool-breathing','tool-grounding','tool-cbt'].forEach(t=>{
+    document.getElementById(t).style.display = t===id ? 'block' : 'none';
+  });
+}
+
+// 4-7-8 Breathing
+let breathInterval = null;
+function startBreathing() {
+  if (breathInterval) { clearInterval(breathInterval); breathInterval = null; }
+  const circle = document.getElementById('breathing-circle');
+  const phase  = document.getElementById('breath-phase');
+  const prog   = document.getElementById('breath-prog');
+  const btn    = document.getElementById('breath-btn');
+  btn.textContent = '⏹ Stop';
+  btn.onclick = stopBreathing;
+
+  const phases = [
+    { name:'Inhale…', dur:4, scale:'1.25' },
+    { name:'Hold…',   dur:7, scale:'1.25' },
+    { name:'Exhale…', dur:8, scale:'1.0'  },
+  ];
+  let pi=0, elapsed=0, total=4+7+8;
+
+  breathInterval = setInterval(() => {
+    const p = phases[pi];
+    elapsed++;
+    const pElapsed = elapsed - phases.slice(0,pi).reduce((s,x)=>s+x.dur,0);
+    prog.style.width = (elapsed/total*100)+'%';
+    circle.textContent = p.name + ' ' + (p.dur - pElapsed + 1) + 's';
+    circle.style.transform = `scale(${p.scale})`;
+    phase.textContent = p.name;
+    if (pElapsed >= p.dur) { pi=(pi+1)%3; if(pi===0){elapsed=0;} }
+  }, 1000);
+}
+function stopBreathing() {
+  if(breathInterval){ clearInterval(breathInterval); breathInterval=null; }
+  const circle=document.getElementById('breathing-circle');
+  const phase=document.getElementById('breath-phase');
+  const prog=document.getElementById('breath-prog');
+  const btn=document.getElementById('breath-btn');
+  circle.textContent='Ready'; circle.style.transform='scale(1)';
+  phase.textContent='Press Start to begin'; prog.style.width='0%';
+  btn.textContent='▶️ Start'; btn.onclick=startBreathing;
+}
+
+// 5-4-3-2-1 Grounding
+function buildGrounding() {
+  const steps = [
+    { emoji:'👁️', n:5, sense:'things you can SEE' },
+    { emoji:'✋', n:4, sense:'things you can TOUCH' },
+    { emoji:'👂', n:3, sense:'things you can HEAR' },
+    { emoji:'👃', n:2, sense:'things you can SMELL' },
+    { emoji:'👅', n:1, sense:'thing you can TASTE' },
+  ];
+  const el = document.getElementById('grounding-steps');
+  if (!el) return;
+  el.innerHTML = steps.map((s,si)=>`
+    <div class="card-sm">
+      <div style="font-weight:700;margin-bottom:.5rem">${s.emoji} ${s.n} ${s.sense}</div>
+      <div class="grounding-grid">
+        ${Array.from({length:s.n},(_,j)=>`<input class="form-input" placeholder="#${j+1}" style="font-size:.85rem;padding:.4rem .6rem">`).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+// CBT Reframer
+async function reframeCBT() {
+  const thought = document.getElementById('cbt-thought').value.trim();
+  if (!thought) return;
+  const key = STATE.cfg.openai;
+  const loading = document.getElementById('cbt-loading');
+  const result  = document.getElementById('cbt-result');
+  loading.style.display = 'flex';
+  result.style.display  = 'none';
+  if (!key) {
+    loading.style.display='none';
+    result.style.display='block';
+    result.innerHTML='🔑 Please add your OpenAI API key in ⚙️ Settings to use the AI reframer.';
+    return;
+  }
+  try {
+    const lang = document.getElementById('lang-select').value;
+    const langNames = { en:'English', ar:'Arabic', uk:'Ukrainian', fr:'French' };
+    const prompt = `You are a compassionate CBT therapist. A refugee writes: "${thought}".
+Gently identify any cognitive distortions and offer a balanced, compassionate reframe.
+Keep it short and warm. End with a grounding affirmation. Respond in ${langNames[lang]||'English'}.`;
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},
+      body: JSON.stringify({ model:'gpt-4o-mini', messages:[{role:'user',content:prompt}], max_tokens:350 })
+    });
+    const data = await res.json();
+    const text = data.choices?.[0]?.message?.content || data.error?.message || 'Error';
+    result.innerHTML = escapeHtml(text).replace(/\n/g,'<br>');
+    result.style.display='block';
+  } catch(e) {
+    result.innerHTML='⚠️ '+escapeHtml(e.message);
+    result.style.display='block';
+  } finally { loading.style.display='none'; }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// PEER CHAT
+// ══════════════════════════════════════════════════════════════════════════════
+async function loadPeers() {
+  const listEl  = document.getElementById('peer-list');
+  const loadEl  = document.getElementById('peer-loading');
+  const emptyEl = document.getElementById('peer-empty');
+  if (!listEl) return;
+  listEl.innerHTML = ''; loadEl.style.display='flex'; emptyEl.style.display='none';
+
+  if (!STATE.db || STATE.demoMode) {
+    loadEl.style.display='none';
+    // Demo peers
+    const demos = [
+      { uid:'peer1', name:'Ahmed Al-Hassan', age:28, origin_country:'Syria', target_country:'Germany', gender:'Male', online:true, pic_url:'' },
+      { uid:'peer2', name:'Olena Kovalenko', age:32, origin_country:'Ukraine', target_country:'Netherlands', gender:'Female', online:false, pic_url:'' },
+      { uid:'peer3', name:'Fatima Zahra', age:24, origin_country:'Morocco', target_country:'France', gender:'Female', online:true, pic_url:'' },
+    ];
+    renderPeerList(demos);
+    return;
+  }
+  try {
+    const snapshot = await STATE.db.collection('users').get();
+    const p = STATE.profile;
+    const matches = [];
+    snapshot.forEach(doc => {
+      if (doc.id === STATE.uid) return;
+      const d = doc.data();
+      if (STATE.blockedUsers.includes(doc.id)) return;
+      const ageOk = Math.abs((d.age||0) - (p.age||0)) <= 5;
+      const countryMatch = d.origin_country === p.origin_country || d.target_country === p.target_country;
+      if (ageOk && countryMatch) matches.push({ uid: doc.id, ...d });
+    });
+    loadEl.style.display='none';
+    if (!matches.length) emptyEl.style.display='block';
+    else renderPeerList(matches);
+  } catch(e) {
+    loadEl.style.display='none';
+    listEl.innerHTML = `<div class="alert alert-err">Error loading peers: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function renderPeerList(peers) {
+  const listEl = document.getElementById('peer-list');
+  listEl.innerHTML = peers.map(peer => {
+    const initials = peer.name ? peer.name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase() : '?';
+    const avatarHtml = peer.pic_url
+      ? `<img src="${peer.pic_url}" alt="avatar">`
+      : initials;
+    const dotClass = peer.online ? 'online-dot' : 'offline-dot';
+    return `<div class="peer-card">
+      <div class="peer-avatar">${avatarHtml}</div>
+      <div class="peer-info">
+        <div class="peer-name"><span class="${dotClass}"></span> ${escapeHtml(peer.name||'Anonymous')}</div>
+        <div class="peer-sub">Age ${peer.age||'?'} · ${escapeHtml(peer.origin_country||'?')} → ${escapeHtml(peer.target_country||'?')} · ${escapeHtml(peer.gender||'')}</div>
+      </div>
+      <button class="btn btn-sm" onclick="openPeerChat('${peer.uid}','${escapeHtml(peer.name||'Friend').replace(/'/g,"\\'")}')">💬 Chat</button>
+    </div>`;
+  }).join('');
+}
+
+async function openPeerChat(peerUid, peerName) {
+  STATE.peerUid  = peerUid;
+  STATE.peerName = peerName;
+  const ids = [STATE.uid, peerUid].sort();
+  STATE.peerRoom = ids[0] + '_' + ids[1];
+
+  document.getElementById('peer-list-view').style.display = 'none';
+  document.getElementById('peer-chat-view').style.display = 'block';
+  document.getElementById('peer-chat-title').textContent = '💬 ' + peerName;
+
+  if (STATE.db) {
+    // Create room
+    await STATE.db.collection('rooms').doc(STATE.peerRoom).set(
+      { members:[STATE.uid,peerUid], created: firebase.firestore.FieldValue.serverTimestamp() }, { merge:true }
+    );
+    // Realtime listener
+    if (STATE.peerUnsub) STATE.peerUnsub();
+    STATE.peerUnsub = STATE.db.collection('rooms').doc(STATE.peerRoom)
+      .collection('messages').orderBy('ts').limit(100)
+      .onSnapshot(snap => {
+        const msgs = snap.docs.map(d=>d.data());
+        renderPeerMessages(msgs);
+      });
+  } else {
+    renderPeerMessages([]);
+  }
+}
+
+function renderPeerMessages(msgs) {
+  const container = document.getElementById('peer-messages');
+  if (!container) return;
+  container.innerHTML = '';
+  if (!msgs.length) {
+    container.innerHTML = `<div style="text-align:center;color:var(--text3);padding:2rem;font-size:.88rem">No messages yet. Say hello! 👋</div>`;
+    return;
+  }
+  msgs.forEach(m => {
+    const isMe = m.uid === STATE.uid;
+    const ts = m.ts?.toDate ? m.ts.toDate().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+    const div = document.createElement('div');
+    div.className = `chat-msg ${isMe ? 'me' : ''}`;
+    div.innerHTML = `
+      ${!isMe ? `<div class="peer-avatar" style="width:28px;height:28px;font-size:.7rem;flex-shrink:0">${(m.name||'?')[0]}</div>` : ''}
+      <div>
+        ${!isMe ? `<div class="chat-name">${escapeHtml(m.name||'')}</div>` : ''}
+        <div class="chat-bubble ${isMe?'me':'them'}">${escapeHtml(m.text||'')}</div>
+        <div class="chat-time">${ts}</div>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+async function sendPeerMsg() {
+  const input = document.getElementById('peer-input');
+  const text  = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  const msg = {
+    uid: STATE.uid, name: STATE.profile.name||'Me',
+    text, ts: new Date(), pic_url: STATE.profile.pic_url||''
+  };
+  if (STATE.db && STATE.peerRoom) {
+    await STATE.db.collection('rooms').doc(STATE.peerRoom).collection('messages').add({
+      ...msg, ts: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } else {
+    // Demo: just append locally
+    const container = document.getElementById('peer-messages');
+    const prev = container.querySelector('[style*="No messages"]');
+    if (prev) prev.remove();
+    const div = document.createElement('div');
+    div.className = 'chat-msg me';
+    div.innerHTML = `<div><div class="chat-bubble me">${escapeHtml(text)}</div><div class="chat-time">now</div></div>`;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+function backToPeerList() {
+  if (STATE.peerUnsub) { STATE.peerUnsub(); STATE.peerUnsub=null; }
+  STATE.peerRoom = null;
+  document.getElementById('peer-list-view').style.display = 'block';
+  document.getElementById('peer-chat-view').style.display = 'none';
+}
+
+async function reportUser() {
+  const reason = document.getElementById('report-reason').value.trim();
+  if (!reason) { alert('Please provide a reason for the report.'); return; }
+  if (STATE.db) {
+    await STATE.db.collection('reports').add({
+      reporter: STATE.uid, reported: STATE.peerUid,
+      reason, ts: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  }
+  document.getElementById('report-reason').value = '';
+  alert('Report submitted. Our team will review it. Thank you.');
+}
+
+async function blockUser() {
+  if (!STATE.peerUid) return;
+  STATE.blockedUsers.push(STATE.peerUid);
+  if (STATE.db) {
+    await STATE.db.collection('blocks').doc(STATE.uid).set({ blocked: STATE.blockedUsers });
+  }
+  alert(`${STATE.peerName} has been blocked.`);
+  backToPeerList();
+  loadPeers();
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// TRANSLATOR
+// ══════════════════════════════════════════════════════════════════════════════
+let audioBlob = null;
+
+function handleAudioUpload(input) {
+  if (input.files[0]) audioBlob = input.files[0];
+}
+
+function swapLangs() {
+  const src = document.getElementById('tr-src');
+  const tgt = document.getElementById('tr-tgt');
+  const tmp = src.value;
+  src.value = tgt.value;
+  tgt.value = tmp;
+}
+
+async function doTranslate() {
+  const srcLang = document.getElementById('tr-src').value;
+  const tgtLang = document.getElementById('tr-tgt').value;
+  const textInput = document.getElementById('tr-text').value.trim();
+  const loading = document.getElementById('tr-loading');
+  const result  = document.getElementById('tr-result');
+  loading.style.display='flex'; result.style.display='none';
+
+  let sourceText = textInput;
+
+  // Whisper transcription if audio
+  if (audioBlob && !textInput) {
+    const key = STATE.cfg.openai;
+    if (!key) {
+      loading.style.display='none';
+      document.getElementById('tr-transcript').textContent='🔑 OpenAI API key required for audio transcription.';
+      result.style.display='block'; return;
+    }
+    const formData = new FormData();
+    formData.append('file', audioBlob, 'audio.wav');
+    formData.append('model','whisper-1');
+    formData.append('language', srcLang);
+    try {
+      const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+        method:'POST', headers:{ 'Authorization':`Bearer ${key}` }, body: formData
+      });
+      const data = await res.json();
+      sourceText = data.text || data.error?.message || '';
+      document.getElementById('tr-transcript').textContent = sourceText;
+    } catch(e) {
+      loading.style.display='none';
+      document.getElementById('tr-transcript').textContent='Error: '+e.message;
+      result.style.display='block'; return;
+    }
+  } else {
+    document.getElementById('tr-transcript').textContent = sourceText || '(text input)';
+  }
+
+  if (!sourceText) { loading.style.display='none'; alert('Please provide audio or text to translate.'); return; }
+
+  // Translate via MyMemory (free, no key needed)
+  const translation = await translateText(sourceText, srcLang, tgtLang);
+  document.getElementById('tr-translation').textContent = translation;
+
+  // TTS
+  const audioEl = document.getElementById('tr-audio-player');
+  audioEl.innerHTML = '';
+  const ttsAudio = await textToSpeech(translation, tgtLang);
+  if (ttsAudio) audioEl.innerHTML = `<audio controls autoplay src="${ttsAudio}" style="width:100%;margin-top:.5rem"></audio>`;
+
+  loading.style.display='none'; result.style.display='block';
+}
+
+async function doLiveTranslate() {
+  const text  = document.getElementById('live-input').value.trim();
+  const tgt   = document.getElementById('tr-tgt').value;
+  const src   = document.getElementById('tr-src').value;
+  if (!text) return;
+  const translation = await translateText(text, src, tgt);
+  document.getElementById('live-translation').textContent = translation;
+  const liveAudio = document.getElementById('live-audio');
+  const ttsAudio  = await textToSpeech(translation, tgt);
+  if (ttsAudio) liveAudio.innerHTML = `<audio controls autoplay src="${ttsAudio}" style="width:100%;margin-top:.5rem"></audio>`;
+  document.getElementById('live-result').style.display='block';
+}
+
+async function translateText(text, srcLang, tgtLang) {
+  if (srcLang === tgtLang) return text;
+  // MyMemory free API
+  try {
+    const pair = `${srcLang}|${tgtLang}`;
+    const url  = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${pair}`;
+    const res  = await fetch(url);
+    const data = await res.json();
+    return data.responseData?.translatedText || text;
+  } catch(e) { return `[Translation error: ${e.message}]`; }
+}
+
+async function textToSpeech(text, lang) {
+  // Use browser SpeechSynthesis as fallback (no API key needed)
+  return new Promise(resolve => {
+    try {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = lang;
+      window.speechSynthesis.speak(utterance);
+      resolve(''); // no audio element needed for SpeechSynthesis
+    } catch(e) { resolve(''); }
+  });
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// HOTEL MAP
+// ══════════════════════════════════════════════════════════════════════════════
+const CITY_MAP = {
+  Egypt:['Cairo','Alexandria','Giza','Luxor'],
+  Germany:['Berlin','Munich','Hamburg','Frankfurt','Cologne'],
+  Turkey:['Istanbul','Ankara','Izmir','Antalya'],
+  Jordan:['Amman','Zarqa','Irbid','Aqaba'],
+  Lebanon:['Beirut','Tripoli','Sidon'],
+  France:['Paris','Lyon','Marseille','Nice'],
+  UK:['London','Manchester','Birmingham','Glasgow'],
+  Netherlands:['Amsterdam','Rotterdam','The Hague','Utrecht'],
+  Sweden:['Stockholm','Gothenburg','Malmö'],
+  Canada:['Toronto','Montreal','Vancouver','Ottawa'],
+  USA:['New York','Los Angeles','Chicago','Houston'],
+  Other:['Enter city manually below'],
+};
+function updateCities() {
+  const country = document.getElementById('hotel-country')?.value || 'Egypt';
+  const cityEl  = document.getElementById('hotel-city');
+  if (!cityEl) return;
+  const cities = CITY_MAP[country] || ['Enter city manually'];
+  cityEl.innerHTML = cities.map(c=>`<option>${c}</option>`).join('');
+}
+
+let leafletMap = null;
+async function searchHotels() {
+  const country    = document.getElementById('hotel-country').value;
+  const city       = document.getElementById('hotel-city-custom').value.trim() || document.getElementById('hotel-city').value;
+  const maxPrice   = parseInt(document.getElementById('hotel-price').value);
+  const familyOnly = document.getElementById('hotel-family').checked;
+  const loading    = document.getElementById('hotel-loading');
+  const mapEl      = document.getElementById('hotel-map');
+  const resultsEl  = document.getElementById('hotel-results');
+
+  loading.style.display='flex'; mapEl.style.display='none'; resultsEl.innerHTML='';
+
+  // Geocode city
+  const coords = await geocodeCity(city + ', ' + country);
+  const { lat, lon } = coords;
+
+  // Init/reset Leaflet map
+  mapEl.style.display='block';
+  if (leafletMap) { leafletMap.remove(); leafletMap=null; }
+  leafletMap = L.map('hotel-map').setView([lat, lon], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+  }).addTo(leafletMap);
+  L.marker([lat,lon]).addTo(leafletMap).bindPopup(`📍 ${city}`).openPopup();
+
+  // Fetch hotels
+  const gmKey = STATE.cfg.gmaps;
+  let hotels = [];
+  if (gmKey) {
+    hotels = await fetchGoogleHotels(lat, lon, gmKey, maxPrice, familyOnly);
+  } else {
+    // Overpass API fallback (free, no key)
+    hotels = await fetchOverpassHotels(lat, lon, maxPrice);
+  }
+
+  // Add markers
+  hotels.forEach(h => {
+    const popup = `<b>${h.name}</b><br>⭐ ${h.rating||'N/A'}<br>
+      ${h.price ? `💲 ~$${h.price}/night<br>` : ''}
+      ${h.place_id ? `<a href="https://www.google.com/maps/place/?q=place_id:${h.place_id}" target="_blank">View on Google Maps</a>` : ''}`;
+    L.marker([h.lat, h.lng], {
+      icon: L.divIcon({ className:'', html:'<div style="background:#A7F3D0;border:2px solid #065F46;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:14px">🏨</div>', iconSize:[28,28], iconAnchor:[14,14] })
+    }).addTo(leafletMap).bindPopup(popup);
+  });
+
+  // Render list
+  loading.style.display='none';
+  if (!hotels.length) {
+    resultsEl.innerHTML = '<div class="alert alert-warn">No hotels found. Try a different city or check your Google Maps API key.</div>';
+    return;
+  }
+  resultsEl.innerHTML = `<div style="font-weight:700;margin:.8rem 0 .5rem">Found ${hotels.length} places near ${escapeHtml(city)}</div>` +
+    hotels.map(h => `
+      <div class="card-sm" style="display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap">
+        <div style="flex:1">
+          <div style="font-weight:700">🏨 ${escapeHtml(h.name||'Hotel')}</div>
+          <div style="font-size:.82rem;color:var(--text2)">⭐ ${h.rating||'N/A'} ${h.price?`· ~$${h.price}/night`:''}</div>
+        </div>
+        ${h.place_id ? `<a class="btn btn-outline btn-sm" href="https://www.google.com/maps/place/?q=place_id:${h.place_id}" target="_blank">View Map</a>` : ''}
+      </div>
+    `).join('');
+}
+
+async function geocodeCity(query) {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`;
+    const res = await fetch(url, { headers:{ 'User-Agent':'RefugeeWellbeingHub/1.0' }});
+    const data = await res.json();
+    if (data.length) return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+  } catch(e) {}
+  return { lat: 30.0444, lon: 31.2357 }; // default Cairo
+}
+
+async function fetchGoogleHotels(lat, lon, key, maxPrice, familyOnly) {
+  try {
+    const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=${lat},${lon}&radius=5000&type=lodging&key=${key}`;
+    const res  = await fetch(url);
+    const data = await res.json();
+    let places = data.results || [];
+    return places
+      .filter(p => {
+        const price = [0,30,60,120,200][(p.price_level||2)];
+        const ok = price <= maxPrice;
+        const famOk = !familyOnly || p.name.toLowerCase().includes('family') || p.types?.includes('lodging');
+        return ok && famOk;
+      })
+      .slice(0,15)
+      .map(p => ({
+        name: p.name,
+        rating: p.rating,
+        price: [0,30,60,120,200][(p.price_level||2)],
+        lat: p.geometry.location.lat,
+        lng: p.geometry.location.lng,
+        place_id: p.place_id,
+      }));
+  } catch(e) { return []; }
+}
+
+async function fetchOverpassHotels(lat, lon, maxPrice) {
+  try {
+    const delta = 0.05;
+    const bbox  = `${lat-delta},${lon-delta},${lat+delta},${lon+delta}`;
+    const query = `[out:json];node["tourism"~"hotel|hostel|motel|guest_house"](${bbox});out body 20;`;
+    const res   = await fetch('https://overpass-api.de/api/interpreter', {
+      method:'POST', body: 'data=' + encodeURIComponent(query)
+    });
+    const data  = await res.json();
+    return (data.elements||[]).slice(0,15).map(e => ({
+      name: e.tags?.name || e.tags?.tourism || 'Lodging',
+      rating: e.tags?.stars || null,
+      price: null,
+      lat: e.lat, lng: e.lon,
+      place_id: null,
+    }));
+  } catch(e) { return []; }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// UI HELPERS
+// ══════════════════════════════════════════════════════════════════════════════
+function navTo(tab, el) {
+  // Update content panels
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-'+tab)?.classList.add('active');
+  // Update topbar tabs
+  document.querySelectorAll('#tab-bar .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+  // Update sidebar links
+  document.querySelectorAll('.sb-link').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+  // Close mobile sidebar
+  document.getElementById('sidebar').classList.remove('open');
+  // Lazy load
+  if (tab==='chat') loadPeers();
+  if (tab==='hotels') updateCities();
+  if (tab==='mental') { renderMoodChart(); renderSahaHistory(); }
+}
+
+function showCopingTab(tab, btn) {
+  document.querySelectorAll('#tab-mental .coping-tab').forEach(b=>b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  ['mood','ptsd','saha','coping'].forEach(t => {
+    const el = document.getElementById('coping-'+t);
+    if(el) el.classList.toggle('active', t===tab);
+  });
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+}
+
+function setLang(code) {
+  const rtlLangs = ['ar','fa','he','ur'];
+  document.documentElement.dir = rtlLangs.includes(code) ? 'rtl' : 'ltr';
+  document.documentElement.lang = code;
+}
+
+function loadDarkMode() {
+  const dark = localStorage.getItem('rwh_dark') === 'true';
+  document.getElementById('dark-toggle').checked = dark;
+  document.documentElement.setAttribute('data-dark', dark);
+}
+
+function toggleDark(enabled) {
+  document.documentElement.setAttribute('data-dark', enabled);
+  localStorage.setItem('rwh_dark', enabled);
+}
+
+function escapeHtml(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function getVal(id) { return document.getElementById(id)?.value || ''; }
+
+function setVal(id, v) { const el = document.getElementById(id); if(el) el.value = v; }
+</script>
