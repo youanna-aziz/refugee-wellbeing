@@ -35,18 +35,13 @@ async function geocodeCity(city: string): Promise<{ lat: number; lon: number }> 
 
 async function fetchOverpassHotels(lat: number, lon: number): Promise<Hotel[]> {
   try {
-    const query = `[out:json][timeout:10];(node["tourism"="hotel"](around:5000,${lat},${lon}););out 20;`;
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST", body: query,
-    });
+    const q = `[out:json][timeout:10];(node["tourism"="hotel"](around:5000,${lat},${lon}););out 20;`;
+    const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: q });
     const data = await res.json();
     return (data.elements || []).map((el: { tags: { name?: string }; lat: number; lon: number }) => ({
-      name: el.tags?.name || "Hotel",
-      lat: el.lat, lng: el.lon,
+      name: el.tags?.name || "Hotel", lat: el.lat, lng: el.lon,
     }));
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
 export default function HotelsPage() {
@@ -61,15 +56,12 @@ export default function HotelsPage() {
 
   const cities = CITY_MAP[country] || ["Enter city manually"];
 
-  useEffect(() => {
-    setCity(cities[0]);
-  }, [country]);
+  useEffect(() => { setCity(cities[0]); }, [country]);
 
   useEffect(() => {
     if (!document.getElementById("leaflet-css")) {
       const link = document.createElement("link");
-      link.id = "leaflet-css";
-      link.rel = "stylesheet";
+      link.id = "leaflet-css"; link.rel = "stylesheet";
       link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
       document.head.appendChild(link);
     }
@@ -78,9 +70,7 @@ export default function HotelsPage() {
       script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
       script.onload = () => setMapLoaded(true);
       document.body.appendChild(script);
-    } else {
-      setMapLoaded(true);
-    }
+    } else { setMapLoaded(true); }
   }, []);
 
   async function searchHotels() {
@@ -100,20 +90,15 @@ export default function HotelsPage() {
       };
       divIcon: (opts: unknown) => unknown;
     };
-    if (leafletMap.current) {
-      (leafletMap.current as { remove: () => void }).remove();
-      leafletMap.current = null;
-    }
+    if (leafletMap.current) { (leafletMap.current as { remove: () => void }).remove(); leafletMap.current = null; }
     leafletMap.current = L.map(mapRef.current, { center: [lat, lon], zoom: 13 } as unknown) as unknown;
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "© OpenStreetMap",
-    }).addTo(leafletMap.current);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(leafletMap.current);
     L.marker([lat, lon]).addTo(leafletMap.current).bindPopup(`📍 ${searchCity}`).openPopup();
     found.forEach(h => {
       L.marker([h.lat, h.lng], {
         icon: L.divIcon({
           className: "",
-          html: '<div style="background:#A7F3D0;border:2px solid #065F46;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:14px">🏨</div>',
+          html: '<div style="background:#1e3a5f;border:2px solid #4A90C4;border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:14px">🏨</div>',
           iconSize: [28, 28], iconAnchor: [14, 14],
         }),
       }).addTo(leafletMap.current).bindPopup(`<b>${h.name}</b>${h.rating ? `<br>⭐ ${h.rating}` : ""}`);
@@ -121,76 +106,78 @@ export default function HotelsPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h2>Find Affordable Hotels</h2>
-        <p className="page-sub">Search for budget-friendly accommodation near you</p>
-      </div>
+    <div>
+      <div className="panel-title">Find Affordable Hotels</div>
+      <div className="panel-sub">Search for budget-friendly accommodation near you</div>
 
-      <div className="card">
-        <div className="hotel-filters">
-          <div className="form-group">
-            <label>Country</label>
-            <select value={country} onChange={e => setCountry(e.target.value)} className="form-input">
+      <div className="rw-card">
+        <div className="form-row-2">
+          <div className="rw-field">
+            <label className="rw-label">Country</label>
+            <select value={country} onChange={e => setCountry(e.target.value)} className="rw-select">
               {Object.keys(CITY_MAP).map(c => <option key={c}>{c}</option>)}
             </select>
           </div>
-          <div className="form-group">
-            <label>City</label>
-            <select value={city} onChange={e => setCity(e.target.value)} className="form-input">
+          <div className="rw-field">
+            <label className="rw-label">City</label>
+            <select value={city} onChange={e => setCity(e.target.value)} className="rw-select">
               {cities.map(c => <option key={c}>{c}</option>)}
             </select>
           </div>
-          <div className="form-group">
-            <label>Custom City (optional)</label>
-            <input value={customCity} onChange={e => setCustomCity(e.target.value)}
-              placeholder="Type any city…" className="form-input" />
-          </div>
         </div>
-        <button className="btn btn-primary" onClick={searchHotels} disabled={loading}>
+        <div className="rw-field">
+          <label className="rw-label">Custom City (optional)</label>
+          <input value={customCity} onChange={e => setCustomCity(e.target.value)}
+            placeholder="Type any city…" className="rw-input" />
+        </div>
+        <button className="btn-gold" onClick={searchHotels} disabled={loading}>
           {loading ? "Searching…" : "Search Hotels"}
         </button>
       </div>
 
-      <div ref={mapRef} style={{ height: "350px", borderRadius: "0.75rem", overflow: "hidden", marginBottom: "1rem", display: hotels.length || loading ? "block" : "none" }} />
+      <div ref={mapRef}
+        style={{
+          height: "350px", border: "0.5px solid var(--border)",
+          marginBottom: "1rem",
+          display: hotels.length || loading ? "block" : "none"
+        }}
+      />
 
       {hotels.length > 0 && (
-        <div className="card">
-          <h3>Found {hotels.length} hotels</h3>
-          <div className="hotel-list">
-            {hotels.map((h, i) => (
-              <div key={i} className="hotel-card">
-                <div className="hotel-name">🏨 {h.name}</div>
-                {h.rating && <div className="hotel-rating">⭐ {h.rating}</div>}
-                {h.price && <div className="hotel-price">~${h.price}/night</div>}
-                {h.place_id && (
-                  <a href={`https://www.google.com/maps/place/?q=place_id:${h.place_id}`}
-                    target="_blank" rel="noreferrer" className="btn btn-sm btn-outline">
-                    View on Map
-                  </a>
-                )}
-              </div>
-            ))}
+        <div className="rw-card">
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.8rem", color: "var(--text)" }}>
+            Found {hotels.length} hotels
           </div>
+          {hotels.map((h, i) => (
+            <div key={i} className="hotel-list-item">
+              <div className="hotel-name-txt">🏨 {h.name}</div>
+              {h.rating && <div className="hotel-rating-txt">⭐ {h.rating}</div>}
+              {h.place_id && (
+                <a href={`https://www.google.com/maps/place/?q=place_id:${h.place_id}`}
+                  target="_blank" rel="noreferrer" className="btn-ghost"
+                  style={{ fontSize: "0.7rem", padding: "0.3rem 0.75rem" }}>
+                  Map
+                </a>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
-      <div className="card">
-        <h3>Emergency Shelters & Resources</h3>
-        <div className="resources-list">
-          <div className="resource-item">
-            <div className="resource-title">UNHCR Emergency Helpline</div>
-            <div className="resource-sub">unhcr.org/emergency — 24/7 support</div>
-          </div>
-          <div className="resource-item">
-            <div className="resource-title">IOM Migration Services</div>
-            <div className="resource-sub">iom.int — shelter and relocation assistance</div>
-          </div>
-          <div className="resource-item">
-            <div className="resource-title">IRC (International Rescue Committee)</div>
-            <div className="resource-sub">rescue.org — emergency aid and housing</div>
-          </div>
+      <div className="rw-card">
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.8rem", color: "var(--text)" }}>
+          Emergency Shelters & Resources
         </div>
+        {[
+          { title: "UNHCR Emergency Helpline", sub: "unhcr.org/emergency — 24/7 support" },
+          { title: "IOM Migration Services", sub: "iom.int — shelter and relocation assistance" },
+          { title: "IRC (International Rescue Committee)", sub: "rescue.org — emergency aid and housing" },
+        ].map((r, i) => (
+          <div key={i} className="resource-item-block">
+            <div className="resource-title-txt">{r.title}</div>
+            <div className="resource-sub-txt">{r.sub}</div>
+          </div>
+        ))}
       </div>
     </div>
   );

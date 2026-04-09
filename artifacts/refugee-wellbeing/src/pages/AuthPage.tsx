@@ -55,91 +55,104 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <div className="auth-header">
-          <div className="auth-logo">🕊️</div>
-          <h1>Refugee Wellbeing Hub</h1>
-          <p>A safe space for your mental health journey</p>
-        </div>
+    <div className="auth-wrap">
+      <div className="auth-box">
+        <div className="auth-brand">Refugee Wellbeing Hub</div>
+        <div className="auth-tagline">A safe space for your mental health journey</div>
 
-        <div className="auth-tabs">
-          <button className={`auth-tab ${tab === "login" ? "active" : ""}`} onClick={() => setTab("login")}>Sign In</button>
-          <button className={`auth-tab ${tab === "register" ? "active" : ""}`} onClick={() => setTab("register")}>Register</button>
+        <div className="auth-tabs-row">
+          <button className={`auth-tab ${tab === "login" ? "active" : ""}`} onClick={() => setTab("login")}>
+            Sign In
+          </button>
+          <button className={`auth-tab ${tab === "register" ? "active" : ""}`} onClick={() => setTab("register")}>
+            Register
+          </button>
         </div>
 
         {tab === "login" && (
-          <div className="auth-form">
-            <div className="form-group">
-              <label>Email</label>
+          <div>
+            <div className="rw-field">
+              <label className="rw-label">Email</label>
               <input type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value)}
-                placeholder="your@email.com" className="form-input" />
+                placeholder="your@email.com" className="rw-input" />
             </div>
-            <div className="form-group">
-              <label>Password</label>
+            <div className="rw-field">
+              <label className="rw-label">Password</label>
               <input type="password" value={loginPwd} onChange={e => setLoginPwd(e.target.value)}
-                placeholder="••••••••" className="form-input"
+                placeholder="••••••••" className="rw-input"
                 onKeyDown={e => e.key === "Enter" && doLogin()} />
             </div>
-            {loginErr && <div className="alert alert-err">{loginErr}</div>}
-            <button className="btn btn-primary w-full" onClick={doLogin} disabled={loginLoading}>
-              {loginLoading ? <span className="spinner"></span> : "Sign In"}
-            </button>
-            <button className="btn btn-outline w-full" onClick={() => enterDemo()}>
-              Continue as Demo
-            </button>
+            {loginErr && <div className="rw-disclaimer">{loginErr}</div>}
+            <div className="btn-row">
+              <button className="btn-gold w-full" onClick={doLogin} disabled={loginLoading}>
+                {loginLoading ? <span className="spinner"></span> : "Sign In"}
+              </button>
+            </div>
+            <div className="btn-row">
+              <button className="btn-ghost w-full" onClick={() => enterDemo()}>
+                Continue as Demo
+              </button>
+            </div>
           </div>
         )}
 
         {tab === "register" && (
-          <div className="auth-form">
-            <div className="form-grid">
-              <div className="form-group">
-                <label>Full Name</label>
-                <input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Your name" className="form-input" />
+          <div>
+            <div className="form-row-2">
+              <div className="rw-field">
+                <label className="rw-label">Full Name</label>
+                <input value={regName} onChange={e => setRegName(e.target.value)} placeholder="Your name" className="rw-input" />
               </div>
-              <div className="form-group">
-                <label>Age</label>
-                <input type="number" min="13" max="100" value={regAge} onChange={e => setRegAge(e.target.value)} className="form-input" />
+              <div className="rw-field">
+                <label className="rw-label">Age</label>
+                <input type="number" min="13" max="100" value={regAge} onChange={e => setRegAge(e.target.value)} className="rw-input" />
               </div>
-              <div className="form-group">
-                <label>Origin Country</label>
-                <input value={regOrigin} onChange={e => setRegOrigin(e.target.value)} placeholder="e.g. Syria" className="form-input" />
+            </div>
+            <div className="form-row-2">
+              <div className="rw-field">
+                <label className="rw-label">Origin Country</label>
+                <input value={regOrigin} onChange={e => setRegOrigin(e.target.value)} placeholder="e.g. Syria" className="rw-input" />
               </div>
-              <div className="form-group">
-                <label>Target Country</label>
-                <input value={regTarget} onChange={e => setRegTarget(e.target.value)} placeholder="e.g. Germany" className="form-input" />
+              <div className="rw-field">
+                <label className="rw-label">Target Country</label>
+                <input value={regTarget} onChange={e => setRegTarget(e.target.value)} placeholder="e.g. Germany" className="rw-input" />
               </div>
-              <div className="form-group">
-                <label>City (current)</label>
-                <input value={regCity} onChange={e => setRegCity(e.target.value)} placeholder="e.g. Cairo" className="form-input" />
+            </div>
+            <div className="form-row-2">
+              <div className="rw-field">
+                <label className="rw-label">City (current)</label>
+                <input value={regCity} onChange={e => setRegCity(e.target.value)} placeholder="e.g. Cairo" className="rw-input" />
               </div>
-              <div className="form-group">
-                <label>Gender</label>
-                <select value={regGender} onChange={e => setRegGender(e.target.value)} className="form-input">
+              <div className="rw-field">
+                <label className="rw-label">Gender</label>
+                <select value={regGender} onChange={e => setRegGender(e.target.value)} className="rw-select">
                   <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
                 </select>
               </div>
             </div>
-            <div className="form-group">
-              <label>Email</label>
-              <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="your@email.com" className="form-input" />
+            <div className="rw-field">
+              <label className="rw-label">Email</label>
+              <input type="email" value={regEmail} onChange={e => setRegEmail(e.target.value)} placeholder="your@email.com" className="rw-input" />
             </div>
-            <div className="form-group">
-              <label>Password (min 6 chars)</label>
-              <input type="password" value={regPwd} onChange={e => setRegPwd(e.target.value)} placeholder="••••••••" className="form-input" />
+            <div className="rw-field">
+              <label className="rw-label">Password (min 6 chars)</label>
+              <input type="password" value={regPwd} onChange={e => setRegPwd(e.target.value)} placeholder="••••••••" className="rw-input" />
             </div>
-            <div className="form-group">
-              <label>Profile Photo (optional)</label>
-              <input type="file" accept="image/*" onChange={e => setRegPic(e.target.files?.[0])} className="form-input" />
+            <div className="rw-field">
+              <label className="rw-label">Profile Photo (optional)</label>
+              <input type="file" accept="image/*" onChange={e => setRegPic(e.target.files?.[0])} className="rw-input" />
             </div>
-            {regErr && <div className="alert alert-err">{regErr}</div>}
-            <button className="btn btn-primary w-full" onClick={doRegister} disabled={regLoading}>
-              {regLoading ? <span className="spinner"></span> : "Create Account"}
-            </button>
-            <button className="btn btn-outline w-full" onClick={() => enterDemo()}>
-              Continue as Demo
-            </button>
+            {regErr && <div className="rw-disclaimer">{regErr}</div>}
+            <div className="btn-row">
+              <button className="btn-gold w-full" onClick={doRegister} disabled={regLoading}>
+                {regLoading ? <span className="spinner"></span> : "Create Account"}
+              </button>
+            </div>
+            <div className="btn-row">
+              <button className="btn-ghost w-full" onClick={() => enterDemo()}>
+                Continue as Demo
+              </button>
+            </div>
           </div>
         )}
 

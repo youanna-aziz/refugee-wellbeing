@@ -117,37 +117,38 @@ export default function PeersPage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h2>Peer Support</h2>
-        <p className="page-sub">Connect with others who understand your journey</p>
-      </div>
+    <div>
+      <div className="panel-title">Peer Support</div>
+      <div className="panel-sub">Connect with others who understand your journey</div>
 
       {view === "list" && (
-        <div className="card">
+        <div className="rw-card">
           {loadingPeers ? (
-            <div className="loading-state">Loading peers…</div>
+            <div className="loading-row"><div className="spinner"></div> Loading peers…</div>
           ) : peers.length === 0 ? (
             <div className="empty-state">
               No matching peers found yet. As more users join, you'll be matched based on age and countries.
             </div>
           ) : (
-            <div className="peer-list">
+            <div>
               {peers.map(peer => (
                 <div key={peer.uid} className="peer-card">
-                  <div className="peer-avatar">
+                  <div className="peer-av">
                     {peer.pic_url ? <img src={peer.pic_url} alt={peer.name} /> : initials(peer.name || "?")}
                   </div>
                   <div className="peer-info">
-                    <div className="peer-name">
-                      <span className={peer.online ? "dot-online" : "dot-offline"}></span>
+                    <div className="peer-name-row">
+                      <span className={peer.online ? "online-dot" : "offline-dot"}></span>
                       {peer.name || "Anonymous"}
                     </div>
-                    <div className="peer-sub">
+                    <div className="peer-sub-row">
                       Age {peer.age || "?"} · {peer.origin_country || "?"} → {peer.target_country || "?"} · {peer.gender || ""}
                     </div>
                   </div>
-                  <button className="btn btn-sm btn-primary" onClick={() => openChat(peer)}>Chat</button>
+                  <button className="btn-ghost" onClick={() => openChat(peer)}
+                    style={{ fontSize: "0.72rem", padding: "0.4rem 0.9rem" }}>
+                    Chat
+                  </button>
                 </div>
               ))}
             </div>
@@ -156,33 +157,36 @@ export default function PeersPage() {
       )}
 
       {view === "chat" && selectedPeer && (
-        <div className="card peer-chat-card">
-          <div className="peer-chat-header">
-            <button className="btn btn-sm btn-outline" onClick={() => {
-              if (unsubRef.current) { unsubRef.current(); unsubRef.current = null; }
-              setView("list");
-            }}>← Back</button>
-            <div className="peer-chat-title">Chat with {selectedPeer.name}</div>
-            <div className="peer-chat-actions">
-              <button className="btn btn-sm btn-outline btn-warn" onClick={blockUser}>Block</button>
-            </div>
+        <div className="rw-card">
+          <div className="peer-chat-hdr">
+            <button className="btn-ghost" style={{ fontSize: "0.72rem", padding: "0.35rem 0.8rem" }}
+              onClick={() => {
+                if (unsubRef.current) { unsubRef.current(); unsubRef.current = null; }
+                setView("list");
+              }}>
+              ← Back
+            </button>
+            <div className="peer-chat-hdr-title">Chat with {selectedPeer.name}</div>
+            <button className="btn-danger" style={{ fontSize: "0.72rem", padding: "0.35rem 0.8rem" }}
+              onClick={blockUser}>
+              Block
+            </button>
           </div>
 
-          <div className="peer-messages">
+          <div className="peer-chat-box">
             {!messages.length && (
               <div className="empty-state">No messages yet. Say hello!</div>
             )}
             {messages.map((m, i) => {
-              const isMe = m.uid === uid;
-              const ts = m.ts instanceof Date ? m.ts.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+              const isMe = m.uid === uid || m.uid === "me";
+              const ts = m.ts instanceof Date
+                ? m.ts.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                : "";
               return (
-                <div key={i} className={`chat-msg ${isMe ? "me" : ""}`}>
-                  {!isMe && <div className="chat-av">{(m.name || "?")[0]}</div>}
-                  <div>
-                    {!isMe && <div className="chat-name">{m.name}</div>}
-                    <div className={`chat-bubble ${isMe ? "me" : "them"}`}>{m.text}</div>
-                    <div className="chat-time">{ts}</div>
-                  </div>
+                <div key={i} className={`chat-bubble-row ${isMe ? "me" : ""}`}>
+                  {!isMe && <div className="chat-sender">{m.name}</div>}
+                  <div className={isMe ? "chat-bubble-me" : "chat-bubble-them"}>{m.text}</div>
+                  <div className="chat-ts">{ts}</div>
                 </div>
               );
             })}
@@ -192,14 +196,20 @@ export default function PeersPage() {
           <div className="chat-input-row">
             <input value={input} onChange={e => setInput(e.target.value)}
               onKeyDown={e => e.key === "Enter" && sendMsg()}
-              placeholder="Type a message…" className="form-input" />
-            <button className="btn btn-primary" onClick={sendMsg}>Send</button>
+              placeholder="Type a message…"
+              className="rw-input"
+              style={{ border: "0.5px solid var(--border)", padding: "0.6rem 0.8rem", background: "var(--card)", flex: 1 }}
+            />
+            <button className="btn-gold" onClick={sendMsg}>Send</button>
           </div>
 
-          <div className="report-section">
+          <div className="report-block">
             <input value={reportReason} onChange={e => setReportReason(e.target.value)}
-              placeholder="Report reason (optional)" className="form-input" style={{ fontSize: "0.8rem" }} />
-            <button className="btn btn-sm btn-outline" onClick={reportUser}>Report</button>
+              placeholder="Report reason (optional)"
+              className="rw-input"
+              style={{ border: "0.5px solid var(--border)", padding: "0.5rem 0.7rem", background: "var(--bg)", flex: 1, fontSize: "0.8rem" }}
+            />
+            <button className="btn-ghost" style={{ fontSize: "0.72rem" }} onClick={reportUser}>Report</button>
           </div>
         </div>
       )}

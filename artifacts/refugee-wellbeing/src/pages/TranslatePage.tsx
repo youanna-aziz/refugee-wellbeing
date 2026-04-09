@@ -40,7 +40,6 @@ export default function TranslatePage() {
   const [text, setText] = useState("");
   const [result, setResult] = useState("");
   const [loading, setLoading] = useState(false);
-
   const [liveText, setLiveText] = useState("");
   const [liveResult, setLiveResult] = useState("");
 
@@ -52,9 +51,10 @@ export default function TranslatePage() {
     setLoading(false);
   }
 
-  async function doLive() {
-    if (!liveText.trim()) return;
-    const translated = await translateText(liveText, src, tgt);
+  async function doLive(val: string) {
+    setLiveText(val);
+    if (!val.trim()) { setLiveResult(""); return; }
+    const translated = await translateText(val, src, tgt);
     setLiveResult(translated);
   }
 
@@ -65,57 +65,86 @@ export default function TranslatePage() {
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h2>Translator</h2>
-        <p className="page-sub">Communicate across language barriers</p>
-      </div>
+    <div>
+      <div className="panel-title">Translator</div>
+      <div className="panel-sub">Communicate across language barriers</div>
 
-      <div className="card">
-        <h3>Text Translation</h3>
-        <div className="lang-row">
-          <select value={src} onChange={e => setSrc(e.target.value)} className="form-input">
-            {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select>
-          <button className="btn btn-outline" onClick={swapLangs}>⇄</button>
-          <select value={tgt} onChange={e => setTgt(e.target.value)} className="form-input">
-            {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-          </select>
+      <div className="rw-card">
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "1rem", color: "var(--text)" }}>
+          Text Translation
         </div>
-        <div className="form-group" style={{ marginTop: "0.75rem" }}>
-          <label>Text to translate</label>
+
+        <div className="lang-pair-row">
+          <div className="rw-field" style={{ margin: 0 }}>
+            <label className="rw-label">From</label>
+            <select value={src} onChange={e => setSrc(e.target.value)} className="rw-select">
+              {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+            </select>
+          </div>
+          <button className="swap-btn" onClick={swapLangs}>⇄</button>
+          <div className="rw-field" style={{ margin: 0 }}>
+            <label className="rw-label">To</label>
+            <select value={tgt} onChange={e => setTgt(e.target.value)} className="rw-select">
+              {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+            </select>
+          </div>
+        </div>
+
+        <div className="rw-field">
+          <label className="rw-label">Text to translate</label>
           <textarea value={text} onChange={e => setText(e.target.value)}
-            placeholder="Enter text here…" className="form-input" rows={4} />
+            placeholder="Enter text here…"
+            className="rw-input" rows={4}
+            style={{ resize: "vertical", border: "0.5px solid var(--border)", padding: "0.6rem", background: "var(--bg)", minHeight: "90px" }} />
         </div>
-        <button className="btn btn-primary" onClick={doTranslate} disabled={loading || !text.trim()}>
+
+        <button className="btn-gold" onClick={doTranslate} disabled={loading || !text.trim()}>
           {loading ? "Translating…" : "Translate"}
         </button>
+
         {result && (
-          <div className="translate-result">
-            <div className="translate-text">{result}</div>
-            <button className="btn btn-sm btn-outline" onClick={() => speak(result, tgt)}>🔊 Listen</button>
+          <div className="translate-result-box">
+            <div style={{ marginBottom: "0.5rem" }}>{result}</div>
+            <button className="btn-ghost translate-listen-btn"
+              style={{ fontSize: "0.72rem", padding: "0.35rem 0.9rem" }}
+              onClick={() => speak(result, tgt)}>
+              🔊 Listen
+            </button>
           </div>
         )}
       </div>
 
-      <div className="card">
-        <h3>Live Conversation</h3>
-        <p className="page-sub">Real-time conversation helper — type and see the translation instantly</p>
-        <div className="form-group">
-          <textarea value={liveText} onChange={e => { setLiveText(e.target.value); doLive(); }}
-            placeholder="Start typing…" className="form-input" rows={3} />
+      <div className="rw-card">
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.3rem", color: "var(--text)" }}>
+          Live Conversation
+        </div>
+        <div style={{ fontSize: "0.82rem", color: "var(--text2)", marginBottom: "1rem" }}>
+          Real-time conversation helper — type and see translation instantly
+        </div>
+        <div className="rw-field">
+          <textarea value={liveText} onChange={e => doLive(e.target.value)}
+            placeholder="Start typing…"
+            className="rw-input" rows={3}
+            style={{ resize: "vertical", border: "0.5px solid var(--border)", padding: "0.6rem", background: "var(--bg)", minHeight: "80px" }} />
         </div>
         {liveResult && (
-          <div className="translate-result">
-            <div className="translate-text">{liveResult}</div>
-            <button className="btn btn-sm btn-outline" onClick={() => speak(liveResult, tgt)}>🔊 Listen</button>
+          <div className="translate-result-box">
+            <div style={{ marginBottom: "0.5rem" }}>{liveResult}</div>
+            <button className="btn-ghost" style={{ fontSize: "0.72rem", padding: "0.35rem 0.9rem" }}
+              onClick={() => speak(liveResult, tgt)}>
+              🔊 Listen
+            </button>
           </div>
         )}
       </div>
 
-      <div className="card">
-        <h3>Common Phrases</h3>
-        <p className="page-sub">Tap a phrase to translate it to your selected target language</p>
+      <div className="rw-card">
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.3rem", color: "var(--text)" }}>
+          Common Phrases
+        </div>
+        <div style={{ fontSize: "0.82rem", color: "var(--text2)", marginBottom: "0.7rem" }}>
+          Tap a phrase to translate it
+        </div>
         <div className="phrases-grid">
           {[
             "I need medical help", "Where is the hospital?", "I don't understand",

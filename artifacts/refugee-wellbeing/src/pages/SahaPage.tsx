@@ -56,35 +56,41 @@ export default function SahaPage() {
   }
 
   return (
-    <div className="page saha-page">
-      <div className="page-header">
-        <h2>Saha AI Companion</h2>
-        <p className="page-sub">A warm, culturally-sensitive space to talk</p>
-        <button className="btn btn-sm btn-outline" onClick={clearChat} style={{ marginTop: "0.5rem" }}>Clear Chat</button>
-      </div>
+    <div>
+      <div className="panel-title">Saha AI Companion</div>
+      <div className="panel-sub">A warm, culturally-sensitive space to talk</div>
 
-      <div className="saha-container card">
-        <div className="saha-messages">
+      {!openaiKey && (
+        <div className="rw-alert-info" style={{ marginBottom: "1rem" }}>
+          <strong>Demo mode:</strong> Add your OpenAI API key in Profile to enable real AI responses.
+        </div>
+      )}
+
+      <div className="rw-card">
+        <div className="saha-box">
           {!chatHistory.length && (
-            <div className="saha-welcome">
-              <div className="saha-icon">🕊️</div>
-              <p>Hi, I'm Saha. I'm here to listen. How are you feeling today?</p>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "0.6rem", padding: "2rem", opacity: 0.6 }}>
+              <div className="saha-icon" style={{ width: 48, height: 48, fontSize: "1.4rem" }}>S</div>
+              <p style={{ fontSize: "0.88rem", color: "var(--text2)", textAlign: "center" }}>
+                Hi, I'm Saha. I'm here to listen. How are you feeling today?
+              </p>
             </div>
           )}
           {chatHistory.slice(-30).map((m, i) => (
-            <div key={i} className={`saha-msg ${m.role === "user" ? "user" : "bot"}`}>
-              {m.role === "assistant" && <div className="saha-avatar">🕊️</div>}
+            <div key={i} className={`saha-msg ${m.role === "user" ? "user" : ""}`}>
+              <div className="saha-icon">
+                {m.role === "assistant" ? "S" : "Y"}
+              </div>
               <div className={`saha-bubble ${m.role === "user" ? "user" : "bot"}`}>
                 {m.content.split("\n").map((line, j) => (
                   <span key={j}>{line}{j < m.content.split("\n").length - 1 && <br />}</span>
                 ))}
               </div>
-              {m.role === "user" && <div className="saha-avatar user-av">👤</div>}
             </div>
           ))}
           {loading && (
-            <div className="saha-msg bot">
-              <div className="saha-avatar">🕊️</div>
+            <div className="saha-msg">
+              <div className="saha-icon">S</div>
               <div className="saha-bubble bot">
                 <div className="typing-dots"><span></span><span></span><span></span></div>
               </div>
@@ -92,27 +98,28 @@ export default function SahaPage() {
           )}
           <div ref={messagesEndRef} />
         </div>
-        <div className="saha-input-row">
+
+        <div className="chat-input-row">
           <textarea
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-            placeholder="Share how you're feeling... (Enter to send)"
-            className="saha-input"
+            placeholder="Share how you're feeling… (Enter to send)"
+            className="rw-input"
             rows={2}
+            style={{ resize: "none", border: "0.5px solid var(--border)", padding: "0.65rem 0.8rem", background: "var(--card)", flex: 1 }}
           />
-          <button className="btn btn-primary" onClick={send} disabled={loading || !input.trim()}>Send</button>
+          <button className="btn-gold" onClick={send} disabled={loading || !input.trim()}>
+            Send
+          </button>
+        </div>
+
+        <div className="btn-row" style={{ marginTop: "0.5rem" }}>
+          <button className="btn-ghost" onClick={clearChat} style={{ fontSize: "0.72rem" }}>
+            Clear Chat
+          </button>
         </div>
       </div>
-
-      {!openaiKey && (
-        <div className="card" style={{ marginTop: "1rem" }}>
-          <p style={{ fontSize: "0.88rem", color: "var(--text2)" }}>
-            <strong>Note:</strong> To enable AI responses, add your OpenAI API key in the Profile tab under Settings.
-            Saha will still listen and respond with a demo message without a key.
-          </p>
-        </div>
-      )}
     </div>
   );
 }

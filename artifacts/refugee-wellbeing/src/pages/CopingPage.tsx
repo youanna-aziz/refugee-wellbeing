@@ -4,11 +4,11 @@ import { useApp } from "../context/AppContext";
 type Tool = "breathing" | "grounding" | "cbt";
 
 const GROUNDING_STEPS = [
-  { emoji: "👁️", n: 5, sense: "things you can SEE" },
-  { emoji: "✋", n: 4, sense: "things you can TOUCH" },
-  { emoji: "👂", n: 3, sense: "things you can HEAR" },
-  { emoji: "👃", n: 2, sense: "things you can SMELL" },
-  { emoji: "👅", n: 1, sense: "thing you can TASTE" },
+  { n: 5, sense: "things you can SEE" },
+  { n: 4, sense: "things you can TOUCH" },
+  { n: 3, sense: "things you can HEAR" },
+  { n: 2, sense: "things you can SMELL" },
+  { n: 1, sense: "thing you can TASTE" },
 ];
 
 export default function CopingPage() {
@@ -82,50 +82,65 @@ Keep it short and warm. End with a grounding affirmation.`;
   }
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h2>Coping Tools</h2>
-        <p className="page-sub">Techniques to help you feel grounded and calm</p>
-      </div>
+    <div>
+      <div className="panel-title">Coping Tools</div>
+      <div className="panel-sub">Techniques to help you feel grounded and calm</div>
 
-      <div className="coping-tabs">
-        {(["breathing", "grounding", "cbt"] as Tool[]).map(t => (
-          <button key={t} className={`coping-tab ${tool === t ? "active" : ""}`} onClick={() => setTool(t)}>
-            {t === "breathing" ? "🫁 Breathing" : t === "grounding" ? "🌱 Grounding" : "🧠 CBT Reframe"}
-          </button>
-        ))}
+      <div className="sub-tabs">
+        <button className={`sub-tab-btn ${tool === "breathing" ? "active" : ""}`} onClick={() => setTool("breathing")}>
+          Breathing
+        </button>
+        <button className={`sub-tab-btn ${tool === "grounding" ? "active" : ""}`} onClick={() => setTool("grounding")}>
+          Grounding
+        </button>
+        <button className={`sub-tab-btn ${tool === "cbt" ? "active" : ""}`} onClick={() => setTool("cbt")}>
+          CBT Reframe
+        </button>
       </div>
 
       {tool === "breathing" && (
-        <div className="card">
-          <h3>4-7-8 Breathing</h3>
-          <p className="page-sub">Inhale for 4s, hold for 7s, exhale for 8s</p>
-          <div className="breathing-circle" style={{ transform: breathActive ? "scale(1.2)" : "scale(1)" }}>
+        <div className="rw-card">
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.3rem", color: "var(--text)" }}>
+            4-7-8 Breathing
+          </div>
+          <div style={{ fontSize: "0.82rem", color: "var(--text2)", marginBottom: "1rem" }}>
+            Inhale for 4s, hold for 7s, exhale for 8s
+          </div>
+          <div
+            className="breath-circle"
+            style={{ transform: breathActive ? "scale(1.2)" : "scale(1)" }}
+          >
             {breathPhase}
           </div>
-          <div className="breath-prog-bar">
-            <div style={{ width: `${breathProg}%` }}></div>
+          <div className="breath-bar">
+            <div className="breath-fill" style={{ width: `${breathProg}%` }}></div>
           </div>
-          <div className="btn-row" style={{ justifyContent: "center" }}>
+          <div className="btn-row-center">
             {!breathActive
-              ? <button className="btn btn-primary" onClick={startBreathing}>▶ Start</button>
-              : <button className="btn btn-outline" onClick={stopBreathing}>⏹ Stop</button>}
+              ? <button className="btn-gold" onClick={startBreathing}>Start</button>
+              : <button className="btn-ghost" onClick={stopBreathing}>Stop</button>}
           </div>
         </div>
       )}
 
       {tool === "grounding" && (
         <div>
-          <div className="card" style={{ marginBottom: "0.5rem" }}>
-            <h3>5-4-3-2-1 Grounding</h3>
-            <p className="page-sub">Focus on your senses to return to the present moment</p>
+          <div className="rw-card" style={{ marginBottom: "0.5rem" }}>
+            <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.3rem", color: "var(--text)" }}>
+              5-4-3-2-1 Grounding
+            </div>
+            <div style={{ fontSize: "0.82rem", color: "var(--text2)" }}>
+              Focus on your senses to return to the present moment
+            </div>
           </div>
           {GROUNDING_STEPS.map((step, si) => (
-            <div key={si} className="card" style={{ marginBottom: "0.75rem" }}>
-              <div className="grounding-header">{step.emoji} {step.n} {step.sense}</div>
-              <div className="grounding-grid">
+            <div key={si} className="rw-card-sm">
+              <div style={{ fontSize: "0.82rem", fontWeight: 600, marginBottom: "0.5rem", color: "var(--text)" }}>
+                {step.n} {step.sense}
+              </div>
+              <div className="ground-grid">
                 {Array.from({ length: step.n }, (_, j) => (
-                  <input key={j} className="form-input" placeholder={`#${j + 1}`}
+                  <input key={j} className="ground-input" placeholder={`#${j + 1}`}
                     defaultValue={groundingValues.current[si][j]}
                     onChange={e => { groundingValues.current[si][j] = e.target.value; }}
                   />
@@ -137,20 +152,25 @@ Keep it short and warm. End with a grounding affirmation.`;
       )}
 
       {tool === "cbt" && (
-        <div className="card">
-          <h3>CBT Thought Reframer</h3>
-          <p className="page-sub">Share a difficult thought and get a compassionate reframe</p>
-          <div className="form-group">
-            <label>What negative thought are you struggling with?</label>
-            <textarea value={cbtThought} onChange={e => setCbtThought(e.target.value)}
-              placeholder="e.g. I feel like I'll never belong anywhere..."
-              className="form-input" rows={4} />
+        <div className="rw-card">
+          <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.3rem", color: "var(--text)" }}>
+            CBT Thought Reframer
           </div>
-          <button className="btn btn-primary" onClick={reframeCBT} disabled={cbtLoading || !cbtThought.trim()}>
+          <div style={{ fontSize: "0.82rem", color: "var(--text2)", marginBottom: "1rem" }}>
+            Share a difficult thought and get a compassionate reframe
+          </div>
+          <div className="rw-field">
+            <label className="rw-label">What negative thought are you struggling with?</label>
+            <textarea value={cbtThought} onChange={e => setCbtThought(e.target.value)}
+              placeholder="e.g. I feel like I'll never belong anywhere…"
+              className="rw-input" rows={4}
+              style={{ resize: "vertical", border: "0.5px solid var(--border)", padding: "0.6rem", background: "var(--bg)", minHeight: "100px" }} />
+          </div>
+          <button className="btn-gold" onClick={reframeCBT} disabled={cbtLoading || !cbtThought.trim()}>
             {cbtLoading ? "Thinking…" : "Reframe Thought"}
           </button>
           {cbtResult && (
-            <div className="cbt-result">
+            <div className="cbt-result-box">
               {cbtResult.split("\n").map((line, i) => (
                 <span key={i}>{line}{i < cbtResult.split("\n").length - 1 && <br />}</span>
               ))}

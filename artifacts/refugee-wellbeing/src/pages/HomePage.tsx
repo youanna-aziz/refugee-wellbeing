@@ -30,70 +30,79 @@ export default function HomePage() {
   }, [moods]);
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <h2>Welcome back, {profile.name || "Friend"} 🕊️</h2>
-        <p className="page-sub">{profile.city && profile.target_country ? `${profile.city} → ${profile.target_country}` : "Your wellbeing dashboard"}</p>
+    <div>
+      <div className="panel-title">Welcome back, {profile.name || "Friend"}</div>
+      <div className="panel-sub">
+        {profile.city && profile.target_country
+          ? `${profile.city} → ${profile.target_country}`
+          : "Your wellbeing dashboard"}
       </div>
 
-      <div className="stat-grid">
-        <div className="stat-card">
-          <div className="stat-val">{stats?.count ?? 0}</div>
-          <div className="stat-label">Mood Logs</div>
+      <div className="metrics-grid">
+        <div className="metric-cell">
+          <div className="metric-val">{stats?.count ?? 0}</div>
+          <div className="metric-lbl">Mood Logs</div>
         </div>
-        <div className="stat-card">
-          <div className="stat-val">{stats?.avgAnx ?? "—"}</div>
-          <div className="stat-label">Avg Anxiety</div>
+        <div className="metric-cell">
+          <div className="metric-val">{stats?.avgAnx ?? "—"}</div>
+          <div className="metric-lbl">Avg Anxiety</div>
         </div>
-        <div className="stat-card">
-          <div className="stat-val">{stats?.avgSlp ?? "—"}</div>
-          <div className="stat-label">Avg Sleep Quality</div>
+        <div className="metric-cell">
+          <div className="metric-val">{stats?.avgSlp ?? "—"}</div>
+          <div className="metric-lbl">Avg Sleep</div>
         </div>
-        <div className="stat-card">
-          <div className="stat-val">{stats?.streak ?? 0}</div>
-          <div className="stat-label">Day Streak</div>
+        <div className="metric-cell">
+          <div className="metric-val">{stats?.streak ?? 0}</div>
+          <div className="metric-lbl">Day Streak</div>
         </div>
       </div>
 
-      <div className="card">
-        <h3>Recent Mood (last 14 days)</h3>
+      <div className="rw-card">
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.8rem", color: "var(--text)" }}>
+          Recent Mood (last 14 days)
+        </div>
         {chartData.length ? (
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,.15)" />
-              <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#94A3B8" }} tickFormatter={d => d.slice(5)} />
-              <YAxis domain={[0, 10]} tick={{ fontSize: 11, fill: "#94A3B8" }} />
-              <Tooltip />
-              <Legend />
-              <Line type="monotone" dataKey="Anxiety" stroke="#F87171" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="Sleep" stroke="#60A5FA" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
+          <div className="chart-wrap">
+            <ResponsiveContainer width="100%" height={220}>
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(74,144,196,0.12)" />
+                <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--text2)" }} tickFormatter={d => d.slice(5)} />
+                <YAxis domain={[0, 10]} tick={{ fontSize: 11, fill: "var(--text2)" }} />
+                <Tooltip
+                  contentStyle={{ background: "var(--surface)", border: "0.5px solid var(--border)", color: "var(--text)" }}
+                />
+                <Legend wrapperStyle={{ fontSize: "0.78rem" }} />
+                <Line type="monotone" dataKey="Anxiety" stroke="#F87171" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="Sleep" stroke="#4A90C4" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
         ) : (
-          <div className="empty-state">No mood data yet. Log your first mood in the Mood Tracker tab.</div>
+          <div className="empty-state">No mood data yet. Log your first mood in Mood Tracker.</div>
         )}
       </div>
 
-      <div className="card">
-        <h3>Quick Access</h3>
-        <div className="quick-grid">
-          <div className="quick-item green">
-            <div className="quick-icon">😌</div>
-            <div>Mood Tracker</div>
-          </div>
-          <div className="quick-item blue">
-            <div className="quick-icon">🤖</div>
-            <div>Saha AI Chat</div>
-          </div>
-          <div className="quick-item purple">
-            <div className="quick-icon">🫁</div>
-            <div>Coping Tools</div>
-          </div>
-          <div className="quick-item orange">
-            <div className="quick-icon">👥</div>
-            <div>Peer Support</div>
-          </div>
+      <div className="rw-card">
+        <div style={{ fontFamily: "var(--font-serif)", fontSize: "1.1rem", marginBottom: "0.8rem", color: "var(--text)" }}>
+          Quick Access
         </div>
+        <div className="quick-grid">
+          {[
+            { label: "Mood Tracker", icon: "😌" },
+            { label: "Saha AI", icon: "🕊️" },
+            { label: "Coping Tools", icon: "🫁" },
+            { label: "Peer Support", icon: "👥" },
+          ].map(item => (
+            <div key={item.label} className="quick-cell">
+              <div className="quick-icon">{item.icon}</div>
+              <div>{item.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="rw-alert-info">
+        <strong>Crisis support available 24/7:</strong> IRC rescue.org · UNHCR unhcr.org · Hotline 08008880700
       </div>
     </div>
   );
